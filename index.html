@@ -1,0 +1,1388 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>家教地图</title>
+<style>
+  * { font-family: "PingFang SC", "Microsoft YaHei", sans-serif; }
+  html, body, #map { height: 100%; margin: 0; }
+  #panel { position: absolute; top: 14px; left: 14px; z-index: 999;
+    background: rgba(255,255,255,.97); padding: 16px; border-radius: 14px;
+    box-shadow: 0 4px 24px rgba(0,0,0,.15); font-size: 13px;
+    width: 250px; max-height: 92vh; overflow-y: auto; }
+  #panel h3 { margin: 0 0 10px; font-size: 16px;
+    background: linear-gradient(90deg, #1677ff, #13c2c2);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  #panel label { display: block; margin: 10px 0 3px; color: #555; font-size: 12px; }
+  #panel select, #panel input { width: 100%; box-sizing: border-box;
+    padding: 6px 8px; border: 1px solid #d9d9d9; border-radius: 8px;
+    font-size: 13px; outline: none; transition: border .2s; }
+  #panel select:focus, #panel input:focus { border-color: #1677ff;
+    box-shadow: 0 0 0 2px rgba(22,119,255,.15); }
+  #panel button { padding: 7px 14px; margin-top: 10px; margin-right: 6px;
+    border: none; border-radius: 8px; background: linear-gradient(90deg,#1677ff,#4096ff);
+    color: white; cursor: pointer; font-size: 13px; transition: opacity .2s; }
+  #panel button:hover { opacity: .85; }
+  #paste-box { width: 100%; box-sizing: border-box; padding: 8px;
+    border: 1px solid #d9d9d9; border-radius: 8px; font-size: 12px;
+    font-family: inherit; resize: vertical; outline: none; margin-top: 8px; }
+  #paste-box:focus { border-color: #1677ff;
+    box-shadow: 0 0 0 2px rgba(22,119,255,.15); }
+  #result { margin-top: 12px; }
+  .job-card { border: 1px solid #e8e8e8; border-radius: 10px; padding: 10px;
+    margin-top: 8px; cursor: pointer; font-size: 12px; background: #fafafa;
+    transition: all .2s; }
+  .job-card:hover { background: #f0f7ff; border-color: #1677ff;
+    transform: translateY(-1px); box-shadow: 0 2px 8px rgba(22,119,255,.15); }
+  .job-card b { color: #1677ff; }
+  .job-card.online { border-left: 4px solid #722ed1; }
+  .job-card.noloc { border-left: 4px solid #f5a623; background: #fffaf0; }
+  .job-badge { display: inline-block; font-size: 10px; line-height: 1.5;
+    padding: 0 6px; border-radius: 99px; margin-left: 4px; vertical-align: middle; }
+  .job-badge.online { color: #722ed1; background: #f9f0ff; border: 1px solid #d3adf7; }
+  .job-badge.noloc { color: #d46b08; background: #fff2e8; border: 1px solid #ffbb96; }
+  .online-dot { width: 22px; height: 22px; border-radius: 50%; background: #f9f0ff;
+    border: 2px dashed #722ed1; display: flex; align-items: center; justify-content: center;
+    font-size: 12px; box-shadow: 0 1px 5px rgba(114,46,209,.45); }
+  .mini-btn { margin-top: 6px; padding: 3px 9px; font-size: 11px; border-radius: 12px;
+    border: 1px solid #1677ff; background: #fff; color: #1677ff; cursor: pointer; }
+  .mini-btn:hover { background: #1677ff; color: #fff; }
+  #map.picking { cursor: crosshair; }
+  #pick-tip { position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+    z-index: 10000; background: #722ed1; color: #fff; padding: 8px 16px;
+    border-radius: 20px; font-size: 13px; box-shadow: 0 4px 18px rgba(0,0,0,.25); }
+  .route-btns { margin-top: 8px; }
+  .route-btns button { padding: 4px 10px; margin-right: 5px; font-size: 12px;
+    border: 1px solid #1677ff; background: white; color: #1677ff;
+    border-radius: 14px; cursor: pointer; }
+  .route-btns button:hover { background: #1677ff; color: white; }
+  .legend { position: absolute; right: 14px; bottom: 14px; z-index: 999;
+    background: rgba(255,255,255,.95); padding: 8px 14px; border-radius: 10px;
+    box-shadow: 0 4px 20px rgba(0,0,0,.15); font-size: 12px; }
+  .legend span { display: inline-block; width: 10px; height: 10px;
+    border-radius: 50%; margin: 0 4px 0 10px; }
+  .pie-dot { border-radius: 50%; border: 2px solid white;
+    box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+/* ═══ 方案D 确认面板样式 ═══ */
+#cf-mask { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 9998;
+  display: flex; align-items: center; justify-content: center; }
+#cf-panel { background: #fff; border-radius: 14px; width: min(560px, 94vw);
+  max-height: 86vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+#cf-head { padding: 14px 18px; border-bottom: 1px solid #eee; display: flex;
+  justify-content: space-between; align-items: center; font-weight: 700; font-size: 16px; }
+#cf-head .cf-sub { font-weight: 400; font-size: 13px; color: #888; margin-left: 8px; }
+#cf-list { overflow-y: auto; padding: 10px 14px; flex: 1; }
+.cf-card { border: 1px solid #e5e5e5; border-left: 4px solid #999; border-radius: 10px;
+  margin-bottom: 10px; background: #fafafa; transition: box-shadow .15s; }
+.cf-card:hover { box-shadow: 0 3px 12px rgba(0,0,0,.12); }
+.cf-card.noloc { border-color: #f5a623; background: #fffaf2; }
+.cf-card.discarded { opacity: .45; filter: grayscale(1); }
+.cf-top { padding: 10px 12px 6px; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.cf-tag { font-size: 11px; padding: 2px 8px; border-radius: 99px; color: #fff; }
+.cf-money { margin-left: auto; font-weight: 800; font-size: 17px; color: #e65100; }
+.cf-money small { font-size: 11px; color: #999; font-weight: 400; }
+.cf-loc { padding: 0 12px 8px; font-size: 12px; color: #555; display: flex; gap: 10px; flex-wrap: wrap; }
+.cf-badge { font-size: 11px; padding: 1px 7px; border-radius: 99px; }
+.cf-badge.ok { background: #e3f6e8; color: #1a7f37; }
+.cf-badge.no { background: #fdecea; color: #c0392b; }
+.cf-badge.online { background: #f9f0ff; color: #722ed1; }
+.cf-card.online { border-left-color: #722ed1; background: #faf5ff; }
+.cf-form { display: none; padding: 8px 12px 12px; border-top: 1px dashed #ddd; }
+.cf-card.open .cf-form { display: block; }
+.cf-form label { font-size: 11px; color: #888; display: block; margin: 6px 0 2px; }
+.cf-form input, .cf-form select { width: 100%; box-sizing: border-box; padding: 5px 8px;
+  border: 1px solid #ddd; border-radius: 6px; font-size: 13px; }
+.cf-row2 { display: flex; gap: 8px; } .cf-row2 > div { flex: 1; }
+.cf-reloc { margin-top: 8px; padding: 5px 12px; border: none; border-radius: 6px;
+  background: #1976d2; color: #fff; font-size: 12px; cursor: pointer; }
+#cf-foot { padding: 12px 18px; border-top: 1px solid #eee; display: flex;
+  align-items: center; gap: 10px; }
+#cf-ok { margin-left: auto; padding: 9px 22px; border: none; border-radius: 8px;
+  background: #1a7f37; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+#cf-ok:disabled { background: #aaa; cursor: not-allowed; }
+#cf-toggle { font-size: 12px; color: #666; cursor: pointer; background: none; border: none; }
+
+</style>
+</head>
+<body>
+<div id="panel">
+  <h3>🔎 家教筛选</h3>
+  <label>城市</label>
+  <select id="f-city"><option value="">全部</option></select>
+  <label>科目</label>
+  <select id="f-subject"><option value="">全部</option></select>
+  <label>年级</label>
+  <select id="f-grade"><option value="">全部</option></select>
+  <label>薪资不低于（元/次）</label>
+  <input type="number" id="f-salary" placeholder="不限">
+  <label>距离半径（公里，以我为中心）</label>
+  <input type="number" id="f-radius" value="100">
+  <div>
+    <button onclick="locateMe()">📍 定位到我</button>
+    <button onclick="render()">应用筛选</button>
+  </div>
+
+  <!-- ★ 新增①：粘贴添加区 -->
+  <details style="margin-top:12px; border-top:1px dashed #d9d9d9; padding-top:10px;">
+    <summary style="cursor:pointer; color:#1677ff; font-size:12px;">➕ 添加家教单（点击展开）</summary>
+    <textarea id="paste-box" rows="6" placeholder="粘贴微信里复制的家教消息，例如：
+【数学】高二学生，周六上午，每次2小时
+地点：天河区华景新城
+要求：女老师，有经验
+薪资：400元/次"></textarea>
+    <button onclick="addJob()" style="width:100%">⚡ 解析并上图</button>
+    <div id="parse-tip" style="color:#fa8c16; font-size:11px; margin-top:4px;"></div>
+  </details>
+
+  <div style="margin-top:10px; border-top:1px dashed #d9d9d9; padding-top:10px;">
+    <button onclick="exportUserData()" style="padding:6px 10px; font-size:12px; margin-top:0;">💾 导出</button>
+    <button onclick="document.getElementById('import-file-merge').click()" style="padding:6px 10px; font-size:12px; margin-top:0;">📥 合并导入</button>
+    <button onclick="document.getElementById('import-file-replace').click()" style="padding:6px 10px; font-size:12px; margin-top:0; background:#fff; color:#c0392b; border:1px solid #f5c6c6;">🔄 覆盖导入</button>
+    <input type="file" id="import-file-merge" accept=".json,application/json" style="display:none" onchange="importUserData(this, false)">
+    <input type="file" id="import-file-replace" accept=".json,application/json" style="display:none" onchange="importUserData(this, true)">
+    <div style="color:#999; font-size:11px; margin-top:5px;">备份含手动单、删除标记和手动坐标</div>
+  </div>
+
+  <div id="result"></div>
+</div>
+<div id="map"></div>
+<div class="legend" id="legend"></div>
+<script type="text/javascript">
+window._AMapSecurityConfig = {
+  securityJsCode: 'dc23e4bffb98f55780c7084eef7a09b8'
+};
+</script>
+<script src="https://webapi.amap.com/maps?v=2.0&key=f47588ec523fadb1a0a0eb70b443f892&plugin=AMap.Transfer,AMap.Riding"></script>
+<script src="jobs.js"></script>
+<script>
+let map, markers = [], circle = null, myPos = null;
+let driving = null, transfer = null, riding = null;
+let activeInfo = null, pickTarget = null;
+let JOBS = [];
+let BASE_JOBS = [];   // 内置数据（jobs.js / jobs.json），导入备份后用于重新合并
+
+const SUBJECT_COLORS = { "数学": "#1677ff", "语文": "#f5222d", "英语": "#52c41a",
+  "物理": "#722ed1", "化学": "#fa8c16", "作业辅导": "#13c2c2", "少儿口语": "#eb2f96" };
+const FALLBACK_COLORS = ["#a0d911", "#faad14", "#2f54eb", "#8c8c8c"];
+let fallbackIdx = 0;
+
+const CITIES = [
+  { name: "广州", lng: 113.264, lat: 23.129 },
+  { name: "佛山", lng: 113.122, lat: 23.029 },
+  { name: "深圳", lng: 114.058, lat: 22.543 },
+  { name: "东莞", lng: 113.752, lat: 23.021 },
+  { name: "珠海", lng: 113.577, lat: 22.271 }
+];
+function cityOf(j) {
+  let best = "其他", bestD = Infinity;
+  CITIES.forEach(c => {
+    const d = distance(j.lng, j.lat, c.lng, c.lat);
+    if (d < bestD) { bestD = d; best = c.name; }
+  });
+  return bestD < 60 ? best : "其他";
+}
+
+function dotBackground(j) {
+  const subs = [...new Set(j.科目 || [])];
+  const colors = subs.map(s => {
+    if (!(s in SUBJECT_COLORS)) {
+      SUBJECT_COLORS[s] = FALLBACK_COLORS[fallbackIdx++ % FALLBACK_COLORS.length];
+    }
+    return SUBJECT_COLORS[s];
+  });
+  if (colors.length === 0) return "#666";
+  if (colors.length === 1) return colors[0];
+  const seg = 100 / colors.length;
+  const stops = colors.map((c, i) =>
+    `${c} ${i * seg}% ${(i + 1) * seg}%`).join(", ");
+  return `conic-gradient(${stops})`;
+}
+
+// 所有来自粘贴文本 / localStorage 的文本在进入 innerHTML 前统一转义
+function escapeHtml(v) {
+  return String(v == null ? "" : v)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function initLegend() {
+  const el = document.getElementById("legend");
+  el.innerHTML = Object.entries(SUBJECT_COLORS)
+    .map(([s, c]) => JOBS.some(j => (j.科目||[]).includes(s))
+      ? `<span style="background:${c}"></span>${escapeHtml(s)}` : "")
+    .join("");
+}
+
+// 把脏 localStorage 数据规整成渲染层能安全使用的形状
+function normalizeJob(j) {
+  if (!j || typeof j !== "object" || Array.isArray(j)) return null;
+  if (typeof j.科目 === "string") j.科目 = j.科目.split(/[、,，\/\s]+/).filter(Boolean);
+  if (!Array.isArray(j.科目)) j.科目 = [];
+  j.科目 = j.科目.map(s => String(s)).filter(Boolean);
+  if (j.年级 != null) j.年级 = String(j.年级);
+  if (typeof j.薪资 === "string") {
+    const s = j.薪资.trim();
+    const m = s.match(/\d+(?:\.\d+)?/);
+    j.薪资 = m ? parseFloat(m[0]) : s;   // 自报价/面议等文本原样保留
+  }
+  if (j.编号 != null && j.编号 !== "") j.编号 = String(j.编号).trim().toUpperCase();
+  ["lng", "lat"].forEach(k => {
+    if (j[k] != null && j[k] !== "") {
+      const n = +j[k];
+      j[k] = isFinite(n) ? n : null;
+    }
+  });
+  return j;
+}
+
+// ★ 新增②：读取本机手动添加的单（存在 localStorage）
+function loadExtra() {
+  try {
+    const data = JSON.parse(localStorage.getItem("jobs_extra") || "[]");
+    return Array.isArray(data) ? data.map(normalizeJob).filter(Boolean) : [];
+  } catch (e) {
+    console.warn("jobs_extra 读取失败，已忽略脏数据", e);
+    return [];
+  }
+}
+function saveExtra(extra) {
+  try {
+    localStorage.setItem("jobs_extra", JSON.stringify(Array.isArray(extra) ? extra : []));
+    return true;
+  } catch (e) {
+    console.warn("jobs_extra 保存失败", e);
+    return false;
+  }
+}
+
+// 内置数据的本地覆盖：deleted=删除标记；coords=手动补的坐标
+const OVERRIDES_KEY = "jobs_overrides";
+function normalizeOverrides(o) {
+  const src = o && typeof o === "object" && !Array.isArray(o) ? o : {};
+  const coords = {};
+  const rawCoords = (src.coords && typeof src.coords === "object" && !Array.isArray(src.coords)) ? src.coords : {};
+  for (const k in rawCoords) {
+    const c = rawCoords[k];
+    if (Array.isArray(c) && c.length === 2 && isFinite(c[0]) && isFinite(c[1])) coords[k] = [+c[0], +c[1]];
+  }
+  return {
+    deleted: Array.isArray(src.deleted) ? src.deleted.filter(x => typeof x === "string") : [],
+    coords
+  };
+}
+function loadOverrides() {
+  try {
+    return normalizeOverrides(JSON.parse(localStorage.getItem(OVERRIDES_KEY) || "{}"));
+  } catch (e) {
+    console.warn("jobs_overrides 读取失败，已忽略脏数据", e);
+    return { deleted: [], coords: {} };
+  }
+}
+function saveOverrides(o) {
+  try {
+    localStorage.setItem(OVERRIDES_KEY, JSON.stringify(normalizeOverrides(o)));
+    return true;
+  } catch (e) {
+    console.warn("jobs_overrides 保存失败", e);
+    return false;
+  }
+}
+
+function jobKey(j) {
+  if (!j) return "";
+  if (j.编号) return "id:" + String(j.编号).trim().toUpperCase();
+  return "c:" + JSON.stringify([j.科目 || [], j.年级 || "", j.薪资 || 0, j.地点 || j.区域 || ""]);
+}
+function mergeJobs(extra, base) {
+  const ov = loadOverrides();
+  const deleted = new Set(ov.deleted);
+  const extras = Array.isArray(extra) ? extra.map(normalizeJob).filter(Boolean) : [];
+  const bases = (Array.isArray(base) ? base : [])
+    .map(normalizeJob).filter(Boolean)
+    .filter(j => !deleted.has(jobKey(j)));
+  return extras.concat(bases).map(j => {
+    const c = ov.coords[jobKey(j)];
+    if (Array.isArray(c) && c.length === 2 && isFinite(c[0]) && isFinite(c[1])) {
+      j.lng = +c[0]; j.lat = +c[1];
+    }
+    return j;
+  });
+}
+function isOnlineJob(j) {
+  return /(线上|网课|在线|远程)/.test(String(j.形式 || "") + String(j.地点 || "") + String(j.区域 || ""));
+}
+
+function removeJob(j) {
+  const k = jobKey(j);
+  const extras = loadExtra();
+  const idx = extras.findIndex(x => jobKey(x) === k);
+  if (idx > -1) {
+    extras.splice(idx, 1);
+    saveExtra(extras);
+  } else {
+    const ov = loadOverrides();
+    if (!ov.deleted.includes(k)) ov.deleted.push(k);
+    delete ov.coords[k];
+    saveOverrides(ov);
+  }
+  JOBS = JOBS.filter(x => x !== j);
+  clearRoutes();
+  render();
+}
+function confirmAndRemoveJob(j) {
+  const label = [
+    (j.科目 || []).join("/"), j.年级 || "",
+    j.地点 || j.区域 || (isOnlineJob(j) ? "线上" : "地点未知"),
+    salaryShort(j.薪资)
+  ].filter(Boolean).join(" · ");
+  if (!confirm("确定删除这条家教单？\n" + label)) return;
+  removeJob(j);
+}
+
+// 手动补坐标：在地图上点选一个位置
+function startPickLocation(j) {
+  if (!map) return;
+  pickTarget = j;
+  document.getElementById("map").classList.add("picking");
+  let tip = document.getElementById("pick-tip");
+  if (!tip) {
+    tip = document.createElement("div");
+    tip.id = "pick-tip";
+    document.body.appendChild(tip);
+  }
+  tip.textContent = `📍 请在地图上点击「${(j.科目 || []).join("/")} ${j.年级 || ""}」的位置（Esc 取消）`;
+}
+function stopPickLocation() {
+  pickTarget = null;
+  const mapEl = document.getElementById("map");
+  if (mapEl) mapEl.classList.remove("picking");
+  const tip = document.getElementById("pick-tip");
+  if (tip) tip.remove();
+}
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && pickTarget) stopPickLocation();
+});
+function saveJobCoords(j, lng, lat) {
+  j.lng = lng; j.lat = lat;
+  const extras = loadExtra();
+  const k = jobKey(j);
+  const idx = extras.findIndex(x => jobKey(x) === k);
+  if (idx > -1) {
+    extras[idx].lng = lng; extras[idx].lat = lat;
+    saveExtra(extras);
+  } else {
+    const ov = loadOverrides();
+    ov.coords[k] = [lng, lat];
+    saveOverrides(ov);
+  }
+}
+
+// ── 本地数据备份：jobs_extra + jobs_overrides ──
+function buildBackupPayload() {
+  return {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    jobs_extra: loadExtra(),
+    jobs_overrides: loadOverrides()
+  };
+}
+function exportUserData() {
+  try {
+    const blob = new Blob([JSON.stringify(buildBackupPayload(), null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const d = new Date(), pad = n => String(n).padStart(2, "0");
+    a.href = url;
+    a.download = `tutor-map-backup-${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (e) {
+    console.warn("导出失败", e);
+    alert("导出失败：" + (e && e.message ? e.message : e));
+  }
+}
+function parseBackupPayload(raw) {
+  if (Array.isArray(raw)) return { jobs: raw, overrides: normalizeOverrides({}) };
+  if (!raw || typeof raw !== "object") throw new Error("文件格式不正确");
+  const jobs = Array.isArray(raw.jobs_extra) ? raw.jobs_extra
+             : Array.isArray(raw.jobs) ? raw.jobs
+             : [];
+  return { jobs, overrides: normalizeOverrides(raw.jobs_overrides || raw.overrides || {}) };
+}
+function applyBackupPayload(payload, replace) {
+  const importedJobs = (payload.jobs || []).map(normalizeJob).filter(Boolean);
+  const ovIn = normalizeOverrides(payload.overrides);
+  if (!importedJobs.length && !ovIn.deleted.length && !Object.keys(ovIn.coords).length) {
+    throw new Error("备份中没有有效数据");
+  }
+  let extras, ov;
+  if (replace) {
+    extras = importedJobs;
+    ov = ovIn;
+  } else {
+    const map = new Map();
+    loadExtra().forEach(j => map.set(jobKey(j), j));
+    importedJobs.forEach(j => map.set(jobKey(j), j));   // 同 key 以导入的为准
+    extras = [...map.values()];
+    const cur = loadOverrides();
+    ov = {
+      deleted: [...new Set([...cur.deleted, ...ovIn.deleted])],
+      coords: { ...cur.coords, ...ovIn.coords }
+    };
+  }
+  if (!saveExtra(extras) || !saveOverrides(ov)) throw new Error("写入本地存储失败");
+  return { extras, overrides: ov, importedCount: importedJobs.length };
+}
+async function importUserData(input, replace) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  input.value = "";   // 允许重复选择同一个文件
+  try {
+    const text = await new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result));
+      r.onerror = () => reject(r.error || new Error("读取文件失败"));
+      r.readAsText(file, "utf-8");
+    });
+    const payload = parseBackupPayload(JSON.parse(text));
+    if (replace && !confirm("覆盖导入会替换当前所有手动单、删除标记和手动坐标。确定继续？")) return;
+    const res = applyBackupPayload(payload, !!replace);
+    const base = BASE_JOBS.length ? BASE_JOBS : (typeof JOBS_DATA !== "undefined" ? JOBS_DATA : []);
+    JOBS = mergeJobs(res.extras, base);
+    start();
+    alert(`导入完成（${replace ? "覆盖" : "合并"}）：本地手动单 ${res.extras.length} 条，删除标记 ${res.overrides.deleted.length} 条。`);
+  } catch (e) {
+    console.warn("导入失败", e);
+    alert("导入失败：" + (e && e.message ? e.message : e));
+  }
+}
+
+function start() {
+  initFilters();
+  initLegend();
+  render();
+}
+if (typeof JOBS_DATA !== "undefined" && JOBS_DATA.length) {
+  BASE_JOBS = JOBS_DATA;
+  JOBS = mergeJobs(loadExtra(), BASE_JOBS);   // ★ 手动添加的排在前面，并应用本地覆盖
+  start();
+} else {
+  fetch("jobs.json")
+    .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(data => { BASE_JOBS = data; JOBS = mergeJobs(loadExtra(), BASE_JOBS); start(); })
+    .catch(err => {
+      document.getElementById("result").innerHTML =
+        `<p style="color:#f5222d">⚠️ jobs.json 加载失败（${err.message}）<br>
+        如果地址栏是 file:// 开头，请先运行 <b>python -m http.server 8000</b><br>
+        再访问 http://localhost:8000/index.html</p>`;
+    });
+}
+
+function initFilters() {
+  const subj = new Set(), grade = new Set();
+  JOBS.forEach(j => {
+    (j.科目 || []).forEach(s => subj.add(s));
+    if (j.年级) grade.add(j.年级);
+  });
+  const citySet = new Set(JOBS.filter(j => j.lng).map(j => cityOf(j)));
+  fill("f-city", citySet);
+  fill("f-subject", subj);
+  fill("f-grade", grade);
+}
+function fill(id, set) {
+  const el = document.getElementById(id);
+  const current = el.value;
+  el.innerHTML = '<option value="">全部</option>';
+  [...set].sort().forEach(v => {
+    const o = document.createElement("option");
+    o.value = o.textContent = v;
+    el.appendChild(o);
+  });
+  if (current && [...el.options].some(o => o.value === current)) el.value = current;
+}
+function initMap(center) {
+  map = new AMap.Map("map", { zoom: 12, center: center, viewMode: "2D" });
+  map.on("click", e => {
+    if (!pickTarget) return;
+    const j = pickTarget;
+    const lng = e.lnglat.getLng(), lat = e.lnglat.getLat();
+    saveJobCoords(j, lng, lat);
+    stopPickLocation();
+    render();
+  });
+}
+function locateMe() {
+  AMap.plugin("AMap.Geolocation", () => {
+    const geo = new AMap.Geolocation({ enableHighAccuracy: true });
+    geo.getCurrentPosition((status, res) => {
+      if (status === "complete") {
+        myPos = [res.position.lng, res.position.lat];
+        if (!map) initMap(myPos); else map.setCenter(myPos);
+        render();
+      } else alert("定位失败，请检查浏览器定位权限");
+    });
+  });
+}
+function distance(lng1, lat1, lng2, lat2) {
+  const R = 6371, d = Math.PI / 180;
+  const a = Math.sin((lat2-lat1)*d/2)**2 +
+            Math.cos(lat1*d)*Math.cos(lat2*d)*Math.sin((lng2-lng1)*d/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+function transitSummary(plan) {
+  const mins = Math.round(plan.time / 60);
+  const fare = (plan.cost != null && plan.cost > 0) ? `，票价 ${plan.cost} 元` : "";
+  let txt = `⏱️ 全程约 ${mins} 分钟${fare}\n`;
+
+  (plan.segments || []).forEach(seg => {
+    const t = seg.transit || {};
+    const mode = seg.transit_mode || "";
+    const dur = Math.round((seg.duration || t.duration || 0) / 60);
+    const dist = seg.distance || t.distance || (t.walking && t.walking.distance) || 0;
+
+    // 步行段
+    if (mode === "WALK") {
+      if (dist) txt += `🚶 步行 ${Math.round(dist)} 米，约 ${Math.max(dur, Math.round(dist/80))} 分钟\n`
+      else if (seg.instruction) txt += `🚶 ${seg.instruction}\n`;
+      return;
+    }
+
+    // 公交/地铁段：上车站 → 下车站 → 坐几站
+    const on  = (t.on_station  && t.on_station.name)  || "";
+    const off = (t.off_station && t.off_station.name) || "";
+    const nStops = Array.isArray(t.via_stops) ? t.via_stops.length + 1 : 0;
+
+    // 线路名：优先取字段，取不到就从 instruction 文字里提取
+    let lineName = t.name || t.line_name || "";
+    if (!lineName && seg.instruction) {
+      const m = seg.instruction.match(/乘坐([^，。,]+)/);
+      if (m) lineName = m[1];
+    }
+    if (!lineName) lineName = (mode === "SUBWAY" ? "地铁" : mode === "BUS" ? "公交" : mode);
+
+    txt += `🚇 ${lineName}`;
+    if (on || off) txt += `\n   ${on} 上车 → ${off} 下车`;
+    if (nStops) txt += `，坐 ${nStops} 站`;
+    if (dur) txt += `，约 ${dur} 分钟`;
+    txt += `\n`;
+  });
+  return txt;
+}
+
+
+
+function clearRoutes() {
+  if (driving) driving.clear();
+  if (transfer) transfer.clear();
+  if (riding) riding.clear();
+}
+function showRoute(lng, lat, mode) {
+  if (!myPos) { alert("请先点击「定位到我」"); return; }
+  clearRoutes();
+  const origin = new AMap.LngLat(myPos[0], myPos[1]);
+  const dest = new AMap.LngLat(lng, lat);
+
+  if (mode === "driving") {
+    AMap.plugin("AMap.Driving", () => {
+      if (!driving) driving = new AMap.Driving({ map: map, autoFitView: true });
+      driving.search(origin, dest, (status, result) => {
+        if (status === "complete" && result.routes.length) {
+          const r = result.routes[0];
+          alert(`🚗 驾车 ${(r.distance/1000).toFixed(1)}km，约 ${Math.round(r.time/60)} 分钟，打车费约 ${r.tolls || 0} 元`);
+        } else alert("驾车路线规划失败");
+      });
+    });
+
+  } else if (mode === "transfer") {
+    AMap.plugin("AMap.Transfer", () => {
+      const toCity = cityOf({ lng: lng, lat: lat });
+      transfer = new AMap.Transfer({
+        map: map, autoFitView: true,
+        city: toCity === "其他" ? "广州" : toCity,
+        policy: 0
+      });
+      transfer.search(origin, dest, (status, result) => {
+        if (status === "complete" && result.plans && result.plans.length) {
+          alert(`🚌 推荐方案：\n` + transitSummary(result.plans[0]));
+        } else alert("公交路线规划失败（跨城可能查不到）");
+      });
+    });
+
+  } else if (mode === "riding") {
+    AMap.plugin("AMap.Riding", () => {
+      if (!riding) riding = new AMap.Riding({ map: map, autoFitView: true });
+      riding.search(origin, dest, (status, result) => {
+        if (status === "complete" && result.routes.length) {
+          const r = result.routes[0];
+          alert(`🚲 骑行 ${(r.distance/1000).toFixed(1)}km，约 ${Math.round(r.time/60)} 分钟`);
+        } else alert("骑行路线规划失败");
+      });
+    });
+  }
+}
+
+function openJobInfo(info, pos) {
+  if (activeInfo && activeInfo !== info) {
+    try { activeInfo.close(); } catch (e) { /* 已关闭 */ }
+  }
+  activeInfo = info;
+  info.open(map, pos);
+}
+
+function makeJobInfo(j, dist) {
+  const online = isOnlineJob(j);
+  const e = escapeHtml;
+  const salaryDisp = isNumericSalary(j.薪资) ? `${j.薪资}元/次` : salaryShort(j.薪资);
+  const idLine = j.编号 ? `<br><span style="color:#999;font-size:11px">编号 ${e(j.编号)}</span>` : "";
+  const locLine = online
+    ? `💻 线上辅导，无需通勤`
+    : `📍 ${e(cityOf(j))} · ${e(j.区域 || "")} ${e(j.地点 || "")}${dist !== null ? ` · 距你 ${dist.toFixed(1)}km` : ""}`;
+  const routeBtns = online ? "" : `<div class="route-btns">
+          <button onclick="showRoute(${Number(j.lng)}, ${Number(j.lat)}, 'transfer')">🚌 公交</button>
+          <button onclick="showRoute(${Number(j.lng)}, ${Number(j.lat)}, 'riding')">🚲 骑行</button>
+          <button onclick="showRoute(${Number(j.lng)}, ${Number(j.lat)}, 'driving')">🚗 驾车</button>
+        </div>`;
+  return new AMap.InfoWindow({
+    offset: new AMap.Pixel(0, -18),
+    content: `<div style="padding:8px;font-size:13px;max-width:260px">
+        <b>${online ? "💻 线上辅导 · " : ""}${e((j.科目||[]).join("、"))} · ${e(j.年级 || "?")}</b>${idLine}<br>
+        💰 ${e(salaryDisp)} · ${e(j.时长 || "?")}小时<br>
+        🕐 ${e(j.时间 || "?")}<br>
+        ${locLine}<br>
+        📋 ${e(j.要求 || "")}<br>
+        ${routeBtns}
+      </div>`
+  });
+}
+
+function onlineMarkerPosition(j, idx) {
+  const c = CITIES.find(x => String(j.城市 || "").includes(x.name)) || CITIES[0];
+  if (!idx) return [c.lng, c.lat];
+  // 多个线上单围绕城市中心错开，避免完全重叠
+  const angle = idx * 2.399963;
+  const r = 0.009 * Math.ceil(idx / 6);
+  return [c.lng + Math.cos(angle) * r, c.lat + Math.sin(angle) * r];
+}
+
+function attachDelete(card, j) {
+  card.addEventListener("contextmenu", e => {
+    e.preventDefault();
+    confirmAndRemoveJob(j);
+  });
+}
+
+function makeOnlineCard(j) {
+  const card = document.createElement("div");
+  const e = escapeHtml;
+  card.className = "job-card online";
+  card.innerHTML = `💻 <b>线上辅导</b><span class="job-badge online">线上</span> · <b>${e((j.科目||[]).join("/"))} ${e(j.年级||"")}</b> · ${e(salaryShort(j.薪资))}<br>
+    ${e(j.区域 || j.地点 || "不限地区")} · 无需通勤${j.编号 ? ` · 编号 ${e(j.编号)}` : ""}`;
+  card.onclick = () => {
+    alert(`💻 线上辅导\n${(j.科目||[]).join("、")} · ${j.年级||""}\n💰 ${salaryShort(j.薪资)}${isNumericSalary(j.薪资) ? "/次" : ""} · ${j.时长||"?"}小时\n🕐 ${j.时间||"?"}\n📋 ${j.要求||""}`);
+  };
+  attachDelete(card, j);
+  return card;
+}
+
+function makeNoLocCard(j) {
+  const card = document.createElement("div");
+  const e = escapeHtml;
+  card.className = "job-card noloc";
+  card.innerHTML = `⚠️ <b>${e((j.科目||[]).join("/"))} ${e(j.年级||"")}</b><span class="job-badge noloc">定位失败</span> · ${e(salaryShort(j.薪资))}<br>
+    ${e(j.区域 || j.地点 || "地点未识别")}${j.编号 ? ` · 编号 ${e(j.编号)}` : ""}
+    <div><button class="mini-btn btn-pick">📍 手动定位</button></div>`;
+  card.onclick = e => {
+    if (e.target.closest && e.target.closest(".btn-pick")) return;
+    alert(`⚠️ 线下单（未定位）\n${(j.科目||[]).join("、")} · ${j.年级||""}\n💰 ${salaryShort(j.薪资)}${isNumericSalary(j.薪资) ? "/次" : ""}\n🕐 ${j.时间||"?"}\n📍 ${j.区域 || j.地点 || "地点未识别"}\n📋 ${j.要求||""}`);
+  };
+  card.querySelector(".btn-pick").onclick = e => {
+    e.stopPropagation();
+    startPickLocation(j);
+  };
+  attachDelete(card, j);
+  return card;
+}
+
+function makeOfflineCard(j, bg, dist, info) {
+  const card = document.createElement("div");
+  const e = escapeHtml;
+  card.className = "job-card";
+  card.innerHTML = `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${bg};margin-right:4px"></span><b>${e((j.科目||[]).join("/"))} ${e(j.年级||"")}</b> · ${e(salaryShort(j.薪资))}<br>
+    ${e(cityOf(j))} · ${e(j.区域||"")} ${dist!==null ? `· ${dist.toFixed(1)}km` : ""}`;
+  card.onclick = () => {
+    map.setZoomAndCenter(15, [j.lng, j.lat]);
+    setTimeout(() => {
+      openJobInfo(info, [j.lng, j.lat]);
+      if (myPos) showRoute(j.lng, j.lat, 'transfer');
+    }, 350);
+  };
+  attachDelete(card, j);
+  return card;
+}
+
+function render() {
+  if (!map) initMap([113.2, 23.0]);
+  markers.forEach(m => map.remove(m));
+  markers = [];
+  if (circle) { map.remove(circle); circle = null; }
+  if (activeInfo) {
+    try { activeInfo.close(); } catch (e) { /* 已关闭 */ }
+    activeInfo = null;
+  }
+
+  const city = document.getElementById("f-city").value;
+  const subj = document.getElementById("f-subject").value;
+  const grade = document.getElementById("f-grade").value;
+  const minSal = +document.getElementById("f-salary").value || 0;
+  const radiusKm = +document.getElementById("f-radius").value || 999;
+
+  if (myPos && radiusKm < 999) {
+    circle = new AMap.Circle({
+      center: myPos, radius: radiusKm * 1000,
+      strokeColor: "#1677ff", strokeOpacity: 0.6,
+      fillColor: "#1677ff", fillOpacity: 0.08
+    });
+    map.add(circle);
+  }
+
+  const listEl = document.getElementById("result");
+  listEl.innerHTML = "";
+  let count = 0;
+  let onlineIdx = 0;
+
+  JOBS.forEach(j => {
+    if (subj && !(j.科目 || []).includes(subj)) return;
+    if (grade && j.年级 !== grade) return;
+    const salValue = salaryForFilter(j.薪资);
+    if (minSal && salValue !== null && salValue < minSal) return;
+
+    const online = isOnlineJob(j);
+    const hasPos = typeof j.lng === "number" && typeof j.lat === "number"
+      && isFinite(j.lng) && isFinite(j.lat);
+
+    if (city && (online || !hasPos)) return;
+    if (city && hasPos && cityOf(j) !== city) return;
+
+    let dist = null;
+    if (!online && hasPos && myPos) {
+      dist = distance(myPos[0], myPos[1], j.lng, j.lat);
+      if (dist > radiusKm) return;
+    }
+
+    if (online) {
+      const pos = onlineMarkerPosition(j, onlineIdx++);
+      const info = makeJobInfo(j, null);
+      const marker = new AMap.Marker({
+        position: pos,
+        title: `线上辅导 · ${escapeHtml((j.科目||[]).join("/"))} ${escapeHtml(j.年级||"")}`,
+        content: `<div class="online-dot" title="线上辅导">💻</div>`,
+        anchor: "center",
+        offset: new AMap.Pixel(0, 0),
+        zIndex: 110
+      });
+      marker.on("click", () => openJobInfo(info, marker.getPosition()));
+      marker.on("rightclick", e => {
+        if (e.originEvent) e.originEvent.preventDefault();
+        confirmAndRemoveJob(j);
+      });
+      markers.push(marker);
+      map.add(marker);
+      listEl.appendChild(makeOnlineCard(j));
+      count++;
+      return;
+    }
+
+    if (!hasPos) {
+      listEl.appendChild(makeNoLocCard(j));
+      count++;
+      return;
+    }
+
+    const bg = dotBackground(j);
+    const info = makeJobInfo(j, dist);
+    const marker = new AMap.Marker({
+      position: [j.lng, j.lat],
+      title: `${escapeHtml((j.科目||[]).join("/"))} ${escapeHtml(j.年级||"")}`,
+      content: `<div class="pie-dot" style="width:14px;height:14px;background:${bg}"></div>`,
+      anchor: "center",
+      offset: new AMap.Pixel(0, 0)
+    });
+    marker.on("click", () => openJobInfo(info, marker.getPosition()));
+    marker.on("rightclick", e => {
+      if (e.originEvent) e.originEvent.preventDefault();
+      confirmAndRemoveJob(j);
+    });
+    markers.push(marker);
+    map.add(marker);
+
+    listEl.appendChild(makeOfflineCard(j, bg, dist, info));
+    count++;
+  });
+
+  if (!count) listEl.innerHTML = "<p style='color:#999'>没有符合条件的结果</p>";
+  initLegend();
+}
+
+// ── 薪资：数字与「自报价/面议」等文本共存 ──
+function isNumericSalary(v) {
+  return typeof v === "number" && isFinite(v) && v > 0;
+}
+function salaryShort(v) {
+  if (isNumericSalary(v)) return `${v}元`;
+  const s = String(v == null ? "" : v).trim();
+  return s || "?";
+}
+function hasSalary(v) {
+  return isNumericSalary(v) || (typeof v === "string" && v.trim() !== "");
+}
+function salaryForFilter(v) {
+  if (isNumericSalary(v)) return v;
+  const m = String(v == null ? "" : v).match(/\d+(?:\.\d+)?/);
+  return m ? parseFloat(m[0]) : null;   // 文本薪资不参与数值比较，筛选时保留展示
+}
+
+// ── 年级：年龄/非标准值归一化 ──
+const AGE_GRADE = { 3:"幼儿园", 4:"幼儿园", 5:"幼升小", 6:"一年级",
+  7:"二年级", 8:"三年级", 9:"四年级", 10:"五年级", 11:"六年级",
+  12:"初一", 13:"初二", 14:"初三", 15:"高一", 16:"高二", 17:"高三" };
+function normalizeGradeLabel(value) {
+  const s = String(value == null ? "" : value).replace(/\s/g, "");
+  if (!s) return "";
+  const gm = s.match(/(高一|高二|高三|初三|初二|初一|大三|大四|大二|大一|学前|幼儿园|小一|小二|小三|小四|小五|小六|小学[一二三四五六]年级|一年级|二年级|三年级|四年级|五年级|六年级)/);
+  if (gm) return gm[1];
+  if (/幼升小/.test(s)) return "一年级";
+  const age = s.match(/(\d{1,2})\s*(?:周)?岁/);
+  if (age && AGE_GRADE[+age[1]]) return AGE_GRADE[+age[1]];
+  if (/小学/.test(s)) return "小学";
+  if (/初中/.test(s)) return "初中";
+  if (/高中/.test(s)) return "高中";
+  return s;   // 无法映射时保留原文
+}
+
+// ── 宽容字段解析：支持【字段】值 / 字段：值 / 字段:值 / 字段；值 / 字段 值 ──
+const FIELD_ALIASES = {
+  "编号":"编号", "单号":"编号", "订单号":"编号",
+  "地址":"地址", "上课地址":"地址", "地点":"地址", "上课地点":"地址",
+  "年级":"年级", "年级性别":"年级",
+  "科目":"科目", "辅导科目":"科目",
+  "时间":"时间", "上课时间":"时间", "时间安排":"时间",
+  "薪资":"薪资", "薪水":"薪资", "老师薪水":"薪资", "费用":"薪资", "课时费":"薪资",
+  "时长":"时长", "课时":"时长",
+  "要求":"要求", "老师要求":"要求", "老师需求":"要求",
+  "形式":"形式", "授课方式":"形式", "上课形式":"形式",
+  "城市":"城市", "区域":"区域", "学生性别":"学生性别", "性别":"学生性别"
+};
+const EXTRA_FIELD_LABELS = ["情况","学员情况","学生情况","备注","补充","说明","其他情况","家庭情况"];
+
+function parseLabeledFields(text) {
+  const fields = {};
+  const extras = [];
+  String(text || "").split(/\r?\n/).forEach(line => {
+    const mB = line.match(/^\s*【\s*([^】]{1,12}?)\s*】\s*[:：;；]?\s*(.+?)\s*$/);
+    const mS = line.match(/^\s*([一-龥A-Za-z]{1,12})\s*[:：;；]\s*(.+?)\s*$/);
+    const mW = line.match(/^\s*([一-龥A-Za-z]{1,12})\s+(.+?)\s*$/);
+    const m = mB || mS || mW;
+    if (!m) return;
+    const rawLabel = m[1].replace(/\s/g, "");
+    const value = m[2].trim();
+    if (!value) return;
+    const label = FIELD_ALIASES[rawLabel];
+    if (label) {
+      if (!fields[label]) fields[label] = value;
+      else if (label === "科目") fields[label] += "、" + value;
+      else if (label === "要求") fields[label] += "；" + value;
+    } else if ((mB || mS) && (EXTRA_FIELD_LABELS.includes(rawLabel) || /^[一-龥]{2,6}$/.test(rawLabel))) {
+      extras.push({ label: rawLabel, text: `${rawLabel}：${value}` });
+    }
+  });
+  return { fields, extras };
+}
+
+function parsePasteText(txt) {
+  const j = { 编号: "", 科目: [], 年级: "", 时间: "", 区域: "", 地点: "", 形式: "",
+              城市: "", 要求: "", 薪资: 0, 时长: "", 来源: "手动粘贴" };
+
+  // 预处理：把 ≥6 位的纯数字串（订单号/电话/QQ号）挖掉，防止误抓为薪资
+  const t2 = txt.replace(/\d{6,}/g, " ");
+
+  // 宽容字段解析：字段名 : ； 空格 / 【字段】都支持
+  const labeled = parseLabeledFields(txt);
+  const f = labeled.fields;
+
+  // ── ⓪ 编号 / 形式 / 城市（编号用于精确查重；线上单不参与地理编码）
+  const idm = txt.match(/【\s*([A-Za-z]{1,6}\d{4,}|\d{5,})\s*】/)
+           || txt.match(/(?:编号|单号)\s*[:：]?\s*([A-Za-z0-9]{4,})/)
+           || txt.match(/([A-Za-z]{1,6}\d{4,})/)
+           || txt.match(/广州\s*(\d{5,})/);
+  let rawId = f.编号 || (idm ? idm[1] : "");
+  rawId = rawId.split(/[#＃]/)[0].trim();   // 去掉 #复购 等后缀
+  const idHead = rawId.match(/^[A-Za-z0-9_-]+/);
+  if (idHead) rawId = idHead[0];            // 兼容「26112303xw复购」这类无 # 后缀
+  if (rawId) j.编号 = rawId.toUpperCase();
+
+  if (f.形式) {
+    const form = f.形式.trim();
+    if (/(线上|网课|在线|远程|视频)/.test(form)) j.形式 = "线上";
+    else if (/(上门|线下|到家)/.test(form)) j.形式 = "上门";
+    else if (/(机构|班课|小班)/.test(form)) j.形式 = "机构";
+    else j.形式 = form;
+  } else if (/(线上|网课|在线|远程|视频)/.test(txt)) j.形式 = "线上";
+  else if (/(上门|线下|到家)/.test(txt)) j.形式 = "上门";
+  else if (/(机构|班课|小班)/.test(txt)) j.形式 = "机构";
+
+  if (f.城市) {
+    const cityMatch = f.城市.match(/([一-龥]{2,4})市/);
+    j.城市 = (cityMatch ? cityMatch[1] : f.城市.replace(/市$/, "")).trim();
+  } else {
+    const cm = ["广州", "佛山", "深圳", "东莞", "珠海"].find(c => txt.includes(c));
+    if (cm) j.城市 = cm;
+  }
+
+  // ── ① 科目：命中即收（含别名归一化）
+  const ALIAS = { "奥数": "数学", "新概念": "英语", "口语交流": "少儿口语", "陪练": "作业辅导", "辅导作业": "作业辅导" };
+  const SUBJECT_KEYS = ["数学","语文","英语","物理","化学","生物","政治","历史","地理",
+                        "作业辅导","少儿口语","编程","钢琴","美术","古筝","小提琴"];
+  // 简写科目：语数英 / 语数 / 数英 / 语英
+  const SHORTHAND = { "语数英": ["语文","数学","英语"], "语数": ["语文","数学"],
+                      "数英": ["数学","英语"], "语英": ["语文","英语"] };
+  // 正文 + 「科目」字段值 都参与识别
+  [txt, f.科目 || ""].forEach(src => {
+    SUBJECT_KEYS.forEach(s => { if (src.includes(s) && !j.科目.includes(s)) j.科目.push(s); });
+    Object.keys(ALIAS).forEach(a => {
+      if (src.includes(a) && !j.科目.includes(ALIAS[a])) j.科目.push(ALIAS[a]);
+    });
+    Object.keys(SHORTHAND).forEach(k => {
+      if (src.includes(k)) SHORTHAND[k].forEach(s => { if (!j.科目.includes(s)) j.科目.push(s); });
+    });
+    // 特判：口语（避免"英语口语"被拆成两条，归到少儿口语）
+    if (/口语/.test(src) && !j.科目.includes("少儿口语")) j.科目.push("少儿口语");
+  });
+
+  // ── ② 年级
+  const gm = txt.match(/(高一|高二|高三|初三|初二|初一|大三|大四|大二|大一|学前|幼儿园|小一|小二|小三|小四|小五|小六|小学[一二三四五六]年级|一年级|二年级|三年级|四年级|五年级|六年级)/);
+  if (gm) j.年级 = gm[1];
+  if (!j.年级 && /(四|六)级|大学英语/.test(txt)) j.年级 = "大学";
+
+  // ── ③ 区域 + 具体地点（含学校/地名兜底）
+  const DISTRICTS = ["天河","越秀","海珠","荔湾","白云","黄埔","番禺","花都","南沙",
+                     "从化","增城","禅城","南海","顺德","香洲","斗门",
+                     "南城","东城","虎门","长安","福田","罗湖","南山","宝安","龙岗"];
+    // 「地址:xxx」整行直接作为地点（最高优先级）
+  const am = txt.match(/(?:上课地址|地址|地点)\s*[:：]\s*([^\n]+)/);
+  let district = "";
+  for (const d of DISTRICTS) {
+    if (txt.includes(d)) { district = d + "区"; break; }
+  }
+  const pm = txt.match(/([\u4e00-\u9fa5]{2,10}?(?:花园|小区|广场|大厦|公寓|新城|家园|苑|居|湾|城|村|路|街|道|巷|庭|府|台|学院|大学|中学|小学|校区|地铁站))/);
+  const place = pm ? pm[1] : "";
+  j.区域 = district;
+  // 地址字段 >「地址:」正则 > 地标兜底；避免出现「天河区天河区…」这种重复
+  j.地点 = f.地址
+    || (am ? am[1].trim()
+           : (place ? (district && !place.startsWith(district) ? district + place : place) : district));
+  if (!j.区域 && f.区域) j.区域 = f.区域;
+  if (j.形式 === "线上") { j.地点 = "线上"; j.区域 = ""; }
+
+  // ── ④ 薪资：长编号已挖掉，「数字+元/块」这种写法直接认
+  let sm = t2.match(/(\d{2,4})\s*(?:元|块)/)
+        || t2.match(/(\d{2,4})\s*\/\s*(?:次|小时|2h|2小时)/i)
+        || t2.match(/[：:·]\s*(\d{2,4})\b/);
+  if (sm) j.薪资 = parseInt(sm[1]);
+  if (!j.薪资) {
+    sm = t2.match(/(\d{2,4})\s*[-~到至]\s*(\d{2,4})/);
+    if (sm) j.薪资 = parseInt(sm[2]);
+  }
+
+
+  // ── ⑤ 时长：只存数字，显示层会自己补「小时」二字
+  const dm = t2.match(/(\d+(?:\.\d+)?)\s*(?:小时|个钟|h)\b/i)
+          || t2.match(/两\s*个?\s*钟/)
+          || t2.match(/(\d{2,3})\s*分钟/);
+  if (dm) {
+    if (dm[0].includes("分钟")) j.时长 = (parseInt(dm[1])/60).toString().replace(/\.0+$/,"");
+    else if (dm[0].includes("两")) j.时长 = "2";
+    else j.时长 = String(parseFloat(dm[1]));
+  }
+  if (!j.时长 && f.时长) {
+    const m = f.时长.match(/(\d+(?:\.\d+)?)/);
+    if (m) j.时长 = String(parseFloat(m[1]));
+  }
+
+  // ── ⑥ 时间：收集所有「周X」，支持连写与区间
+  const weekDays = txt.match(/周[一二三四五六日天](?:[至到\-]周?[一二三四五六日天])?/g);
+  const dayPart = weekDays ? [...new Set(weekDays)].join("") : "";
+  const slot = (txt.match(/上午|下午|晚上|中午|全天/) || [""])[0];
+  j.时间 = (dayPart + slot) || (txt.match(/周末|工作日|寒暑假|可随时/) || [""])[0];
+  if (!j.时间) j.时间 = (txt.match(/(\d{1,2}月\d{1,2}[日号]|每周[一二三四五六日天])/) || [""])[0];
+  // 跨行/自定义时间兜底，如「时间：\n周二、周五晚上」
+  if (!j.时间) {
+    const tm2 = txt.match(/(?:上课时间|时间安排|时间)\s*[:：]\s*([^\n]+)/);
+    if (tm2) j.时间 = tm2[1].trim();
+  }
+  // 「时间」字段值更完整时优先使用（避免单行标签覆盖跨行提取结果）
+  const labelTime = (f.时间 || "").trim();
+  if (labelTime) {
+    const curDays = (j.时间.match(/周[一二三四五六日天]/g) || []).length;
+    const lblDays = (labelTime.match(/周[一二三四五六日天]/g) || []).length;
+    if (!j.时间 || (lblDays >= curDays && labelTime.length > j.时间.length)) {
+      j.时间 = labelTime;
+    }
+  }
+
+
+  // ── ⑦ 要求：性别 / 身份 / 经验
+  const reqs = [];
+  if (/女老师|只要女|限女|小姐姐/.test(txt)) reqs.push("限女老师");
+  else if (/男老师|只要男|限男/.test(txt)) reqs.push("限男老师");
+  if (/大学生|在校生|学姐|学长/.test(txt)) reqs.push("大学生优先");
+  if (/在职|专职|专业老师|有经验|经验丰富/.test(txt)) reqs.push("有经验/在职老师");
+  if (/研究生|硕士/.test(txt)) reqs.push("研究生");
+  if (/一对[一二多]/.test(txt)) reqs.push(txt.match(/一对[一二多]/)[0]);
+  if (/女大学老师|女老师|限女/.test(txt)) reqs.push("限女老师");
+  if (/男大学老师|男老师|限男/.test(txt)) reqs.push("限男老师");
+  if (/985|211|重点大学/.test(txt)) reqs.push("重点大学");
+
+    // ===== 归一化兜底（必须在所有字段抽取之后、return 之前）=====
+
+  // ① 全科 → 数学+语文+英语（否则「小学全科」一个关键词都命中不了，科目为空被跳过）
+  if (/全科/.test(txt) && !j.科目.length) {
+    ["数学", "语文", "英语"].forEach(s => j.科目.push(s));
+  }
+
+  // ② 薪资区间兜底：如 80-100/h → 取下限 80
+  //    先锁定含 薪资/费用/元//h 的那一行再抓数字，避免误抓「20：00-22：00」这种时间区间
+  {
+    const sLine = txt.split(/\n/).find(l => /薪资|费用|\/\s*h|每小时/.test(l)) || "";
+    const m = sLine.match(/(\d{2,4})\s*(?:[-–~至]\s*\d{2,4})?/);
+    if (m) j.薪资 = parseInt(m[1]);
+  }
+
+  // 薪资字段兜底：数字转数字，自报价/面议保留原文
+  const salLabel = (f.薪资 || "").trim();
+  if (!j.薪资 && salLabel) {
+    const m = salLabel.match(/\d+(?:\.\d+)?/);
+    j.薪资 = m ? parseFloat(m[0]) : salLabel;
+  }
+
+  // ③ 年级归一化：小学5年级 / 5年级 → 五年级（阿拉伯数字转中文，用于筛选匹配）
+  j.年级 = (j.年级 || "").replace(/小学|初中|高中/, "").replace(/\s/g, "");
+  j.年级 = j.年级.replace(/[1-6](?=年级)/, d => "一二三四五六"[+d - 1]);
+  if (!j.年级) {
+    const g = txt.match(/[1-6一二三四五六]\s*年级/);
+    if (g) j.年级 = g[0].replace(/\s/g, "").replace(/[1-6]/, d => "一二三四五六"[+d - 1]);
+  }
+  // 「年级」字段优先：6岁 → 一年级；避免把薪资/要求里的“大三/大四”误认成学生年级
+  if (f.年级) {
+    const g2 = normalizeGradeLabel(f.年级);
+    if (g2) {
+      j.年级 = g2;
+      if (g2 !== f.年级.trim()) j.年级原文 = f.年级.trim();
+    }
+  }
+
+  // 有「要求：...」原文时优先保留完整描述；否则用上面的关键词标签
+  const reqFromLabel = (f.要求 || "").trim();
+  const reqLabel = txt.match(/(?:老师要求|要求)\s*[:：]\s*([\s\S]*?)(?=\n\s*(?:编号|单号|科目|年级|时间|地址|上课地址|地点|薪资|费用|课时|时长|形式)\s*[:：]|$)/);
+  const reqFromBlock = reqLabel ? reqLabel[1].trim().replace(/\s*\n\s*/g, " ") : "";
+  if (reqFromBlock && reqFromBlock.length >= reqFromLabel.length) j.要求 = reqFromBlock;
+  else if (reqFromLabel) j.要求 = reqFromLabel;
+  else j.要求 = [...new Set(reqs)].join("；");
+
+  // 未知字段（情况/学员情况/备注等）并入要求
+  if (labeled.extras.length) {
+    const extraText = labeled.extras.map(x => x.text).join("；");
+    j.要求 = j.要求 ? `${j.要求}；${extraText}` : extraText;
+    j.并入字段 = [...new Set(labeled.extras.map(x => x.label))];
+  }
+
+  return j;
+}
+
+
+
+// ★ 新增④：地理编码 + 添加上图
+// ⚠️ AMAP_WEB_KEY 必须换成「Web服务」类型的 key（和网页 JS key 不是同一个！）
+const AMAP_WEB_KEY = "c704d4db1ed849c59ad9b70e27e6e011";
+
+async function geocodeAddr(addr) {
+  const url = "https://restapi.amap.com/v3/geocode/geo?address="
+            + encodeURIComponent(addr) + "&key=" + AMAP_WEB_KEY;
+  try {
+    const r = await fetch(url).then(r => r.json());
+    if (r.status === "1" && r.geocodes && r.geocodes.length && r.geocodes[0].location) {
+      const p = r.geocodes[0].location.split(",");
+      return [parseFloat(p[0]), parseFloat(p[1])];
+    }
+  } catch (e) { console.warn("地理编码失败", e); }
+  return null;
+}
+
+// 区域→城市映射，避免把佛山/深圳等地址硬拼成「广州+地址」
+const DISTRICT_CITY = {
+  天河: "广州", 越秀: "广州", 海珠: "广州", 荔湾: "广州", 白云: "广州",
+  黄埔: "广州", 番禺: "广州", 花都: "广州", 南沙: "广州", 从化: "广州", 增城: "广州",
+  禅城: "佛山", 南海: "佛山", 顺德: "佛山",
+  香洲: "珠海", 斗门: "珠海",
+  南城: "东莞", 东城: "东莞", 虎门: "东莞", 长安: "东莞",
+  福田: "深圳", 罗湖: "深圳", 南山: "深圳", 宝安: "深圳", 龙岗: "深圳"
+};
+// 城市判定：地址里明确写了城市 → 区域所属城市 → 解析出的城市 → 地址里的「XX市」→ 广州
+function cityForAddress(j, addr) {
+  const text = String(addr || "");
+  const hit = CITIES.find(c => text.includes(c.name));
+  if (hit) return hit.name;
+  const region = String((j && j.区域) || "");
+  for (const d in DISTRICT_CITY) if (region.includes(d)) return DISTRICT_CITY[d];
+  if (j && j.城市) return j.城市;
+  const m = text.match(/([一-龥]{2,4})市/);
+  if (m) return m[1];
+  return "广州";
+}
+function joinCity(city, addr) {
+  const base = String(addr || "");
+  return base.startsWith(city) ? base : city + base;
+}
+
+// 统一的地理编码入口：线上单直接跳过；线下单按「地点→区域→地标」逐级兜底
+async function geocodeJob(j) {
+  if (isOnlineJob(j)) {
+    j.形式 = "线上";
+    if (!j.地点) j.地点 = "线上";
+    j.区域 = "";
+    j.lng = null; j.lat = null;
+    return false;
+  }
+  if (!(j.区域 || j.地点)) return false;
+  const base = j.地点 || j.区域;
+  const city = cityForAddress(j, base);
+  let pos = await geocodeAddr(joinCity(city, base));
+  if (!pos && j.区域) pos = await geocodeAddr(joinCity(city, j.区域));   // 失败→退到只按区编码（无区名不退）
+  if (!pos) {
+    const tm = (j.地点 || "").match(/(化龙|文冲|龙洞|员村|客村|琶洲|同和|京溪|棠下|车陂|黄村|新塘|石滩|朱村|太平|钟村|南村|大石|洛溪)/);
+    if (tm) pos = await geocodeAddr(joinCity(city, (j.区域 || "") + tm[1]));
+  }
+  if (pos) { j.lng = pos[0]; j.lat = pos[1]; return true; }
+  return false;
+}
+/* ═══ 方案D 确认面板 ═══ */
+const CF_COLORS = { "数学": "#1976d2", "英语": "#c62828", "物理": "#2e7d32",
+  "化学": "#ef6c00", "语文": "#6a1b9a", "生物": "#00838f", "政治": "#5d4037" };
+
+function cfBadgeColor(sub) {
+  for (const k in CF_COLORS) if (sub.includes(k)) return CF_COLORS[k];
+  return "#757575";
+}
+
+function buildParseNotes(j) {
+  const notes = [];
+  if (!j.年级) notes.push("年级缺失");
+  else if (j.年级原文 && j.年级原文 !== j.年级) notes.push(`年级由「${j.年级原文}」归一化为「${j.年级}」`);
+  else if (!/^(大一|大二|大三|大四|学前|幼儿园|小一|小二|小三|小四|小五|小六|一年级|二年级|三年级|四年级|五年级|六年级|初一|初二|初三|高一|高二|高三|小学|初中|高中|大学|幼升小)$/.test(j.年级)) {
+    notes.push(`年级「${j.年级}」未归一化`);
+  }
+  if (!(j.科目 || []).length) notes.push("科目缺失");
+  if (!j.时间) notes.push("时间缺失");
+  if (!isNumericSalary(j.薪资)) notes.push(`薪资为文本「${salaryShort(j.薪资)}」`);
+  if (Array.isArray(j.并入字段) && j.并入字段.length) notes.push(`「${j.并入字段.join("、")}」已并入要求`);
+  return notes;
+}
+
+function openConfirmPanel(jobs) {
+  // 先把能定位的都定位掉（复用现有 geocodeAddr）
+  (async () => {
+    const mask = document.createElement("div");
+    mask.id = "cf-mask";
+    mask.innerHTML = `
+      <div id="cf-panel">
+        <div id="cf-head">📋 解析确认<span class="cf-sub">共 ${jobs.length} 条 · 点击卡片展开编辑</span><span style="cursor:pointer" id="cf-x">✕</span></div>
+        <div id="cf-list"></div>
+        <div id="cf-foot">
+          <button id="cf-toggle">全不选</button>
+          <span id="cf-count" style="font-size:13px;color:#555"></span>
+          <button id="cf-ok">✅ 确认入库</button>
+        </div>
+      </div>`;
+    document.body.appendChild(mask);
+
+    // 预定位（线上单由 geocodeJob 自动跳过）
+    for (let i = 0; i < jobs.length; i++) {
+      await geocodeJob(jobs[i]);
+    }
+
+    const list = mask.querySelector("#cf-list");
+    jobs.forEach((j, i) => {
+      const online = isOnlineJob(j);
+      const e = escapeHtml;
+      const notes = buildParseNotes(j);
+      const notesHtml = notes.length
+        ? `<span style="color:#d46b08; flex-basis:100%; font-size:11px">🔎 ${e(notes.join("；"))}</span>`
+        : "";
+      const salaryDisp = isNumericSalary(j.薪资) ? `¥${e(j.薪资)}` : e(salaryShort(j.薪资));
+      const salaryDuration = isNumericSalary(j.薪资) ? `<small>/${e(j.时长 || "?")}h</small>` : "";
+      const card = document.createElement("div");
+      card.className = "cf-card" + (online ? " online" : (j.lng ? "" : " noloc"));
+      card.dataset.idx = i;
+      const tags = (j.科目 || []).map(s => `<span class="cf-tag" style="background:${cfBadgeColor(s)}">${e(s)}</span>`).join("")
+        + (j.年级 ? `<span class="cf-tag" style="background:#546e7a">${e(j.年级)}</span>` : "");
+      const status = online
+        ? `<span class="cf-badge online">💻 线上</span>`
+        : `<span class="cf-badge ${j.lng ? "ok" : "no"}">${j.lng ? "🟢 已定位" : "🔴 定位失败"}</span>`;
+      card.innerHTML = `
+        <div class="cf-top">
+          <input type="checkbox" class="cf-keep" checked>
+          ${j.编号 ? `<span style="font-size:11px;color:#999">#${e(j.编号)}</span>` : ""}
+          <span style="font-size:11px;color:#999">${e(j.来源 || "")}</span>
+          ${tags}
+          <span class="cf-money">${salaryDisp}${salaryDuration}</span>
+        </div>
+        <div class="cf-loc">
+          <span>📍 ${online ? "线上辅导" : e(j.地点 || j.区域 || "未识别地点")}</span>
+          ${status}
+          <span>🕐 ${e(j.时间 || "?")}</span>
+          ${j.要求 ? `<span>📝 ${e(j.要求)}</span>` : ""}
+          ${notesHtml}
+        </div>
+        <div class="cf-form">
+          <label>科目（顿号分隔）</label><input class="e-科目" value="${e((j.科目||[]).join("、"))}">
+          <div class="cf-row2">
+            <div><label>年级</label><input class="e-年级" value="${e(j.年级 || "")}"></div>
+            <div><label>薪资(元/面议)</label><input class="e-薪资" type="text" value="${e(j.薪资 || "")}"></div>
+            <div><label>时长(小时)</label><input class="e-时长" type="number" step="0.5" value="${e(j.时长 || "")}"></div>
+          </div>
+          <label>地点</label><input class="e-地点" value="${e(j.地点 || "")}">
+          <label>时间</label><input class="e-时间" value="${e(j.时间 || "")}">
+          <label>要求（分号分隔）</label><input class="e-要求" value="${e(j.要求 || "")}">
+          ${online ? `<span style="font-size:11px;color:#722ed1">💻 线上单无需地理编码</span>` : `<button class="cf-reloc">🔄 用当前地点重新定位</button>`}
+        </div>`;
+      list.appendChild(card);
+
+      // 点头部展开/折叠（checkbox 点击不触发展开）
+      card.querySelector(".cf-top").addEventListener("click", e => {
+        if (e.target.tagName === "INPUT") return;
+        card.classList.toggle("open");
+      });
+      card.querySelector(".cf-keep").addEventListener("change", e => {
+        card.classList.toggle("discarded", !e.target.checked);
+        updateCount();
+      });
+      const relocBtn = card.querySelector(".cf-reloc");
+      if (relocBtn) relocBtn.addEventListener("click", async () => {
+        const addr = card.querySelector(".e-地点").value || card.querySelector(".e-年级").value;
+        const city = cityForAddress(j, addr);
+        const pos = await geocodeAddr(joinCity(city, addr));
+        const badge = card.querySelector(".cf-badge");
+        if (pos) { j.lng = pos[0]; j.lat = pos[1]; badge.className = "cf-badge ok"; badge.textContent = "🟢 已定位"; card.classList.remove("noloc"); }
+        else { badge.className = "cf-badge no"; badge.textContent = "🔴 定位失败"; }
+      });
+    });
+
+    function getJobs() {
+      const out = [];
+      list.querySelectorAll(".cf-card").forEach(card => {
+        if (!card.querySelector(".cf-keep").checked) return;
+        const j = jobs[card.dataset.idx];
+        const g = s => card.querySelector(s).value.trim();
+        j.科目 = g(".e-科目") ? g(".e-科目").split(/[、,，\s]+/).filter(Boolean) : j.科目;
+        j.年级 = g(".e-年级");
+        const salaryRaw = g(".e-薪资");
+        const salaryNum = parseFloat(salaryRaw);
+        j.薪资 = (isFinite(salaryNum) && /^\s*\d/.test(salaryRaw))
+          ? salaryNum
+          : (salaryRaw || j.薪资);   // 自报价/面议等文本原样保存
+        j.时长 = g(".e-时长") || j.时长; j.地点 = g(".e-地点");
+        j.时间 = g(".e-时间"); j.要求 = g(".e-要求");
+        if (/(线上|网课|在线|远程)/.test(String(j.地点))) {
+          j.形式 = "线上"; j.lng = null; j.lat = null;
+        } else if (j.形式 === "线上" && j.地点) {
+          j.形式 = "";
+        }
+        delete j.年级原文;   // 仅用于确认面板提示，不写入数据
+        delete j.并入字段;
+        out.push(j);
+      });
+      return out;
+    }
+    function updateCount() {
+      const n = list.querySelectorAll(".cf-keep:checked").length;
+      const c = mask.querySelector("#cf-count");
+      c.textContent = `已选 ${n}/${jobs.length} 条`;
+      mask.querySelector("#cf-ok").disabled = n === 0;
+      mask.querySelector("#cf-ok").textContent = `✅ 确认 ${n} 条入库`;
+    }
+    updateCount();
+
+    mask.querySelector("#cf-x").onclick = () => mask.remove();
+    mask.querySelector("#cf-toggle").onclick = e => {
+      const boxes = list.querySelectorAll(".cf-keep");
+      const allOn = [...boxes].every(b => b.checked);
+      boxes.forEach(b => { b.checked = !allOn; b.closest(".cf-card").classList.toggle("discarded", allOn); });
+      e.target.textContent = allOn ? "全选" : "全不选";
+      updateCount();
+    };
+    mask.querySelector("#cf-ok").onclick = () => {
+      const final = getJobs();
+      if (!final.length) return;
+      JOBS.push(...final);
+      const extra = loadExtra();
+      extra.push(...final);
+      saveExtra(extra);
+      initFilters(); initLegend(); render();
+      mask.remove();
+
+    };
+  })();
+}
+
+async function addJob() {
+  const box = document.getElementById("paste-box");
+  const tip = document.getElementById("parse-tip");
+  const txt = box.value.trim();
+  if (!txt) { tip.textContent = "请先粘贴家教文字"; return; }
+
+  // ── 批量拆分：以「广州+编号」为界，切成若干条
+  let blocks = txt.split(/(?=广州\s*\d{5,})/).map(s => s.trim())
+                  .filter(s => /科目|费用|薪资/.test(s));
+  if (!blocks.length) blocks = [txt];   // 单条没有编号时整体解析
+
+  const okJobs = [];
+  const existingKeys = new Set(loadExtra().map(x => [x.地点 || x.区域, (x.科目||[]).join("/"), x.薪资, x.年级].join("|")));
+  // 现有数据中的编号（JOBS_DATA + jobs_extra），用于带编号粘贴单的精确查重
+  const existingIds = new Set((typeof JOBS !== "undefined" ? JOBS : [])
+    .map(x => x && x.编号).filter(Boolean)
+    .map(x => String(x).trim().toUpperCase()));
+
+  let invalidCount = 0;
+  for (let i = 0; i < blocks.length; i++) {
+    const j = parsePasteText(blocks[i]);
+    const jid = j.编号 || "";
+
+    if (!j.科目.length || !hasSalary(j.薪资)) { invalidCount++; continue; }   // 某条缺科目/薪资就跳过，不中断
+    // 去重：带编号的单只按编号精确查重；无编号才回退到「地址+科目+薪资+年级」内容查重
+    if (jid) {
+      if (existingIds.has(jid) || okJobs.some(x => x.编号 === jid)) continue;
+    } else {
+      // 地址+科目+薪资+年级 完全相同视为重复单
+      const key = [j.地点 || j.区域, j.科目.join("/"), j.薪资, j.年级].join("|");
+      if (existingKeys.has(key) || okJobs.some(x => [x.地点 || x.区域, x.科目.join("/"), x.薪资, x.年级].join("|") === key)) {
+        continue;
+      }
+    }
+    // 查重通过后再定位；线上单由 geocodeJob 自动跳过
+    await geocodeJob(j);
+    okJobs.push(j);
+
+  }
+  const dupCount = blocks.length - okJobs.length - invalidCount;
+  if (okJobs.length) { box.value = ""; openConfirmPanel(okJobs); }
+  tip.textContent = `已解析 ${okJobs.length}/${blocks.length} 条${dupCount ? `（${dupCount} 条重复已跳过）` : ""}，请在确认面板中核对`;
+
+}
+</script>
+</body>
+</html>
